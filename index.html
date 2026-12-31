@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>拚豆產生器</title>
+<meta name="description" content="輸入文字或圖片，產生拚豆排列圖、顏色和數量清單。">
+<meta name="theme-color" content="#17656A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="拚豆">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <div class="bar">
+    <img class="logo" src="icons/icon-192.png" alt="">
+    <h1>拚豆產生器</h1>
+    <span class="bar-hint">每顆 2.6 mm</span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button type="button" data-tab="text" class="on">文字</button>
+    <button type="button" data-tab="image">圖片</button>
+    <button type="button" data-tab="colors">我的豆子顏色</button>
+  </nav>
+</div></header>
+
+<main>
+  <section id="tab-text" class="panel card">
+    <label class="field">
+      <span class="lbl">輸入文字（每個字 16 × 16 顆）</span>
+      <textarea id="txt" rows="2" maxlength="200" placeholder="例如：拚豆、Jason、生日快樂">拚豆</textarea>
+    </label>
+    <div class="grid2">
+      <label class="field"><span class="lbl">字型</span>
+        <select id="tFont">
+          <option value="unifont">點陣字（筆畫清楚）</option>
+          <option value="device">手機字型（較粗、較圓）</option>
+        </select>
+      </label>
+      <label class="field"><span class="lbl">排法</span>
+        <select id="tDir">
+          <option value="h">橫排</option>
+          <option value="v">直排（由右到左）</option>
+        </select>
+      </label>
+      <label class="field"><span class="lbl">字的顏色</span><select id="tFg"></select></label>
+      <label class="field"><span class="lbl">底色</span><select id="tBg"></select></label>
+      <label class="field"><span class="lbl">每行幾個字</span>
+        <select id="tPer">
+          <option value="0">不自動換行</option>
+          <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+          <option value="8">8</option><option value="10">10</option>
+        </select>
+      </label>
+      <label class="field"><span class="lbl">字和字之間</span>
+        <select id="tGap">
+          <option value="0">連在一起（一整片）</option>
+          <option value="1">分開（每個字一片）</option>
+        </select>
+      </label>
+    </div>
+    <label class="chk"><input type="checkbox" id="tBold"> 筆畫加粗</label>
+    <label class="chk"><input type="checkbox" id="tNarrow"> 英文和數字用窄字（8 × 16，比較省豆子）</label>
+    <p class="hint">換行可以直接按 Enter。</p>
+  </section>
+
+  <section id="tab-image" class="panel card" hidden>
+    <div class="pick">
+      <label class="btn primary">選擇圖片<input type="file" id="iFile" accept="image/*" hidden></label>
+      <span class="hint">可以拍照或從相簿選，透明背景的 PNG 也可以。</span>
+    </div>
+    <div id="cropWrap" hidden>
+      <div class="cropBox"><canvas id="crop"></canvas></div>
+      <p class="hint center">用手指拖動圖片，調整要放進方格裡的位置。</p>
+      <label class="range"><span>放大</span><input type="range" id="iZoom" min="50" max="400" value="100" step="1"><b id="iZoomV">100%</b></label>
+    </div>
+    <div class="grid2">
+      <label class="field"><span class="lbl">大小</span>
+        <select id="iSize">
+          <option value="29">29 × 29 顆（1 片）</option>
+          <option value="58">58 × 58 顆（2 × 2 片）</option>
+        </select>
+      </label>
+      <label class="field"><span class="lbl">最多用幾種顏色</span><select id="iMax"></select></label>
+      <label class="field"><span class="lbl">空的地方</span><select id="iFill"></select></label>
+      <label class="field"><span class="lbl">圖片類型</span>
+        <select id="iSampling">
+          <option value="edge">卡通、圖示（邊緣清楚）</option>
+          <option value="mean">照片（顏色平均）</option>
+        </select>
+      </label>
+    </div>
+    <label class="chk"><input type="checkbox" id="iRemoveBg"> 去掉背景（從四邊找相近的顏色）</label>
+    <label class="range" id="tolWrap" hidden><span>背景範圍</span><input type="range" id="iTol" min="3" max="40" value="12"><b id="iTolV">12</b></label>
+    <details class="adv">
+      <summary>進階調整</summary>
+      <label class="range"><span>亮度</span><input type="range" id="iBright" min="-50" max="50" value="0"><b id="iBrightV">0</b></label>
+      <label class="range"><span>對比</span><input type="range" id="iContrast" min="-50" max="80" value="0"><b id="iContrastV">0</b></label>
+      <label class="range"><span>鮮豔度</span><input type="range" id="iSat" min="-100" max="100" value="0"><b id="iSatV">0</b></label>
+      <label class="chk"><input type="checkbox" id="iDenoise"> 清掉零星的單顆雜點</label>
+      <label class="chk"><input type="checkbox" id="iDither"> 混色（用顏色交錯做出漸層，照片比較自然）</label>
+      <button type="button" class="btn small" id="iResetAdj">恢復預設</button>
+    </details>
+  </section>
+
+  <section id="tab-colors" class="panel card" hidden>
+    <p class="hint">勾選你有的顏色，產生圖案時只會用勾選的顏色。點色塊可以換顏色，色號和名稱也可以改成你豆子上的編號。內建的是通用色，不是特定品牌。</p>
+    <div class="palTools">
+      <button type="button" class="btn small" id="palAll">全選</button>
+      <button type="button" class="btn small" id="palNone">全不選</button>
+      <button type="button" class="btn small" id="palAdd">＋ 新增顏色</button>
+    </div>
+    <div id="palList"></div>
+    <details class="adv">
+      <summary>貼上整份色號清單</summary>
+      <p class="hint">每行一個顏色：色號、名稱、色碼，例如「A1 白 #FFFFFF」。名稱可以省略。</p>
+      <textarea id="palText" rows="6" placeholder="A1 白 #FFFFFF&#10;A2 黑 #1E1E1E"></textarea>
+      <div class="palTools">
+        <button type="button" class="btn small" id="palReplace">取代目前的顏色</button>
+        <button type="button" class="btn small" id="palAppend">加到後面</button>
+      </div>
+    </details>
+    <button type="button" class="btn small danger" id="palReset">恢復內建色盤</button>
+  </section>
+
+  <section id="result" class="card">
+    <div class="resHead">
+      <h2>排列圖</h2>
+      <div class="seg" role="tablist">
+        <button type="button" data-view="flat" class="on">排列圖</button>
+        <button type="button" data-view="bead">豆子預覽</button>
+      </div>
+    </div>
+    <p id="sizeInfo" class="sizeInfo"></p>
+    <div class="gridWrap" id="gridWrap"><canvas id="view"></canvas></div>
+    <p id="emptyMsg" class="hint center" hidden></p>
+    <div class="tools">
+      <label class="chk"><input type="checkbox" id="showCodes" checked> 格子上顯示色號</label>
+      <button type="button" class="btn small" id="editBtn">✏️ 手動修改</button>
+    </div>
+    <div id="editBar" hidden>
+      <p class="hint">選一個顏色，再點格子（可以按著拖）。改設定會重新產生，手動修改會不見。</p>
+      <div id="brushes" class="brushes"></div>
+      <div class="palTools">
+        <button type="button" class="btn small" id="undoBtn">復原</button>
+        <button type="button" class="btn small" id="editDone">完成</button>
+      </div>
+    </div>
+    <h3 class="lt" id="legendTitle"></h3>
+    <div id="legend" class="legend"></div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="dlBtn">下載排列圖</button>
+      <button type="button" class="btn" id="printBtn">列印（1:1 實際大小）</button>
+    </div>
+    <p class="hint center" id="dlHint"></p>
+  </section>
+
+  <footer>
+    <p>點陣字型：GNU Unifont 15.1.01（GPL 2.0 授權，見 font/LICENSE.txt）。<span id="ver"></span></p>
+  </footer>
+</main>
+
+<div id="printArea"></div>
+<div id="oldMsg" class="oldMsg" hidden>您的瀏覽器版本太舊，請更新 iOS 或改用其他瀏覽器。</div>
+
+<script>
+(function () {
+  var KEY = 'bead.ver';
+  fetch('version.txt', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (v) {
+    v = v.trim();
+    var el = document.getElementById('ver');
+    if (el) el.textContent = ' 版本 ' + v;
+    var old = localStorage.getItem(KEY);
+    localStorage.setItem(KEY, v);
+    if (old && old !== v && !sessionStorage.getItem('bead.reloaded.' + v)) {
+      sessionStorage.setItem('bead.reloaded.' + v, '1');
+      var go = function () { location.reload(); };
+      if (window.caches) caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }).then(go, go);
+      else go();
+    }
+  }).catch(function () { });
+  setTimeout(function () { if (!window.APP_READY) document.getElementById('oldMsg').hidden = false; }, 8000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+})();
+</script>
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
