@@ -1,10 +1,10 @@
 // 拚豆產生器 主程式
-import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=5';
-import { ready } from './font.js?v=5';
-import { buildTextGrid, unifontOk } from './text.js?v=5';
-import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=5';
-import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=5';
-import { GALLERY } from './gallery.js?v=5';
+import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=6';
+import { ready } from './font.js?v=6';
+import { buildTextGrid, unifontOk } from './text.js?v=6';
+import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=6';
+import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=6';
+import { GALLERY } from './gallery.js?v=6';
 
 function $(id) { return document.getElementById(id); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }

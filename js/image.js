@@ -1,5 +1,5 @@
 // 圖片 → 拚豆格子（預設 29×29，寬高可調）
-import { rgbToLab, deltaE, nearest, srgbToLinear, linearToSrgb } from './palette.js?v=5';
+import { rgbToLab, deltaE, nearest, srgbToLinear, linearToSrgb } from './palette.js?v=6';
 
 var work = null;
 
