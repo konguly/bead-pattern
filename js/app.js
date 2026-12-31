@@ -1,10 +1,10 @@
 // 拚豆產生器 主程式
-import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=3';
-import { ready } from './font.js?v=3';
-import { buildTextGrid, unifontOk } from './text.js?v=3';
-import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=3';
-import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=3';
-import { GALLERY } from './gallery.js?v=3';
+import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=4';
+import { ready } from './font.js?v=4';
+import { buildTextGrid, unifontOk } from './text.js?v=4';
+import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=4';
+import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=4';
+import { GALLERY } from './gallery.js?v=4';
 
 function $(id) { return document.getElementById(id); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -21,7 +21,7 @@ var S = {
   io: load('bead.img', { sampling: 'edge', w: 29, h: 29, max: 12, fill: -1, removeBg: false, tol: 12, bright: 0, contrast: 0, sat: 0, denoise: false, dither: false }),
   gal: load('bead.gal', { cat: 'all', item: 0, scale: 1, fill: -1 }),
   img: null, crop: { zoom: 1, cx: 0.5, cy: 0.5 }, galMap: null,
-  grid: null, editing: false, brush: -1, undo: [],
+  grid: null, big: false, editing: false, brush: -1, undo: [],
   gen: 0, blob: null, blobVer: -1, ver: 0
 };
 
@@ -177,11 +177,20 @@ function setGrid(g, emptyMsg) {
 }
 
 /* ---------- 顯示 ---------- */
-var view = $('view'), layout = null;
+var view = $('view'), layout = null, BIG = 16, fitCell = 40;
+function setBig(on) {
+  if (S.big === on) return;
+  S.big = on;
+  drawView();
+  var w = $('gridWrap');
+  w.scrollLeft = on ? (w.scrollWidth - w.clientWidth) / 2 : 0;
+}
+
 function render() {
   S.ver++;
   var g = S.grid;
   $('gridWrap').hidden = !g;
+  if (!g) $('zoomBtn').hidden = true;
   $('sizeInfo').textContent = g ? sizeText(g) + '（每顆 2.6 mm）' : '';
   drawView();
   drawLegend();
@@ -192,16 +201,22 @@ function drawView() {
   var g = S.grid;
   if (!g) return;
   var avail = Math.max(200, $('gridWrap').clientWidth || 320);
-  var cs = 40, m;
+  var cs = 40, m, dpr = Math.min(3, window.devicePixelRatio || 1);
+  // 預設縮到整張看得完，才能和上面的照片對照；要看色號再按「放大」
   for (var k = 0; k < 3; k++) {
     m = numberMargin(g, cs);
-    cs = Math.max(6, Math.min(40, Math.floor((avail - m.left - 6) / g.w)));
+    var left = cs >= 9 ? m.left : 2, f = (avail - left - 4) / g.w;
+    cs = Math.max(2, Math.min(40, f >= 6 ? Math.floor(f) : Math.floor(f * dpr) / dpr));
   }
+  fitCell = cs;
+  $('zoomBtn').hidden = cs >= BIG;
+  $('zoomBtn').textContent = S.big ? '看整張' : '🔍 放大';
+  if (S.big) cs = Math.max(cs, BIG);
   m = numberMargin(g, cs);
   var showNum = cs >= 9;
   var ox = showNum ? m.left : 2, oy = showNum ? m.top : 2;
   var W = ox + g.w * cs + 4, H = oy + g.h * cs + 4;
-  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  dpr = Math.min(dpr, Math.sqrt(8e6 / (W * H))); // iPhone 的畫布有面積上限
   view.width = Math.round(W * dpr); view.height = Math.round(H * dpr);
   view.style.width = W + 'px'; view.style.height = H + 'px';
   var ctx = view.getContext('2d');
@@ -300,6 +315,7 @@ function setEditing(on) {
   $('editBar').hidden = !on;
   $('editBtn').classList.toggle('on', on);
   $('gridWrap').classList.toggle('editing', on);
+  if (on && fitCell < 10) setBig(true); // 格子太小點不到
   if (on) {
     if (S.brush === -1 || S.brush >= S.pal.length) {
       var list = S.grid ? countColors(S.grid) : [];
@@ -308,10 +324,11 @@ function setEditing(on) {
     drawBrushes();
   }
 }
-var painting = false, fingers = {}, panY = null;
-function midY() {
-  var ids = Object.keys(fingers);
-  return ids.reduce(function (a, k) { return a + fingers[k]; }, 0) / ids.length;
+var painting = false, fingers = {}, pan = null, paintRaf = 0;
+function middle() {
+  var ids = Object.keys(fingers), x = 0, y = 0;
+  ids.forEach(function (k) { x += fingers[k].x; y += fingers[k].y; });
+  return { x: x / ids.length, y: y / ids.length };
 }
 function cellAt(e) {
   if (!layout || !S.grid) return -1;
@@ -326,16 +343,16 @@ function paint(e) {
   if (i < 0 || S.grid.cells[i] === S.brush) return;
   S.grid.cells[i] = S.brush;
   S.ver++;
-  drawView();
+  if (!paintRaf) paintRaf = requestAnimationFrame(function () { paintRaf = 0; drawView(); });
 }
 view.addEventListener('pointerdown', function (e) {
   if (!S.editing || !S.grid) return;
   e.preventDefault();
-  fingers[e.pointerId] = e.clientY;
+  fingers[e.pointerId] = { x: e.clientX, y: e.clientY };
   if (Object.keys(fingers).length > 1) {
     // 第二根手指放下：改成捲動頁面，並取消第一根手指剛畫的
     if (painting) { painting = false; S.grid.cells = S.undo.pop(); S.ver++; drawView(); drawLegend(); scheduleBlob(); }
-    panY = midY();
+    pan = middle();
     return;
   }
   S.undo.push(S.grid.cells.slice());
@@ -346,15 +363,16 @@ view.addEventListener('pointerdown', function (e) {
 });
 view.addEventListener('pointermove', function (e) {
   if (painting) { paint(e); return; }
-  if (panY === null || !(e.pointerId in fingers)) return;
-  fingers[e.pointerId] = e.clientY;
-  var y = midY();
-  window.scrollBy(0, panY - y);
-  panY = y;
+  if (!pan || !(e.pointerId in fingers)) return;
+  fingers[e.pointerId] = { x: e.clientX, y: e.clientY };
+  var m = middle();
+  window.scrollBy(0, pan.y - m.y);
+  $('gridWrap').scrollLeft += pan.x - m.x;
+  pan = m;
 });
 function endPaint(e) {
   delete fingers[e.pointerId];
-  panY = Object.keys(fingers).length ? midY() : null;
+  pan = Object.keys(fingers).length ? middle() : null;
   if (!painting) return;
   painting = false;
   drawLegend(); drawBrushes(); scheduleBlob();
@@ -374,7 +392,8 @@ $('undoBtn').addEventListener('click', function () {
   drawView(); drawLegend(); drawBrushes(); scheduleBlob();
 });
 $('editBtn').addEventListener('click', function () { setEditing(!S.editing); });
-$('editDone').addEventListener('click', function () { setEditing(false); });
+$('editDone').addEventListener('click', function () { setEditing(false); setBig(false); });
+$('zoomBtn').addEventListener('click', function () { setBig(!S.big); });
 
 /* ---------- 分頁 ---------- */
 function setTab(tab) {
@@ -488,6 +507,7 @@ function clampCrop() {
 }
 var cropFrame = 0;
 function cropChanged() {
+  S.big = false;
   if (cropFrame) return;
   cropFrame = requestAnimationFrame(function () { cropFrame = 0; drawCropView(); genImage(); });
 }
@@ -495,6 +515,7 @@ function useImage(img, fromCamera) {
   S.img = img;
   S.crop = { zoom: 1, cx: 0.5, cy: 0.5 };
   setZoom(1);
+  S.big = false;
   $('cropWrap').hidden = false;
   drawCropView();
   genImage();
@@ -513,6 +534,7 @@ function setSize(w, h) {
   var v = S.io.w + 'x' + S.io.h, sel = $('iPreset');
   sel.value = Array.prototype.some.call(sel.options, function (o) { return o.value === v; }) ? v : '';
   if (S.cam) setRatio($('camSp'), 420);
+  S.big = false;
   drawCropView();
   regen();
 }

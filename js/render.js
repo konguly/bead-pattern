@@ -1,5 +1,5 @@
 // 畫排列圖、豆子預覽、匯出圖片、列印
-import { textOn, hexToRgb } from './palette.js?v=3';
+import { textOn, hexToRgb } from './palette.js?v=4';
 
 export var BEAD_MM = 2.6;
 
@@ -72,25 +72,25 @@ export function drawGrid(ctx, grid, pal, o) {
     }
   }
   if (!bead) {
-    // 細格線
-    ctx.lineWidth = 1;
+    // 細格線（格子很小時畫細、畫淡，圖才看得清楚）
+    var tiny = cs < 6, dark = tiny ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.55)', light = tiny ? 'rgba(0,0,0,0.10)' : 'rgba(0,0,0,0.18)', thin = tiny ? 0.5 : 1;
     for (var k = 0; k <= cols; k++) {
       var gx = x0 + k;
-      ctx.strokeStyle = gx % 5 === 0 ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.18)';
-      ctx.lineWidth = gx % 5 === 0 ? Math.max(1, cs / 14) : 1;
+      ctx.strokeStyle = gx % 5 === 0 ? dark : light;
+      ctx.lineWidth = gx % 5 === 0 ? Math.max(thin, cs / 14) : thin;
       ctx.beginPath(); ctx.moveTo(ox + k * cs + 0.5, oy); ctx.lineTo(ox + k * cs + 0.5, oy + rows * cs); ctx.stroke();
     }
     for (k = 0; k <= rows; k++) {
       var gy = y0 + k;
-      ctx.strokeStyle = gy % 5 === 0 ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.18)';
-      ctx.lineWidth = gy % 5 === 0 ? Math.max(1, cs / 14) : 1;
+      ctx.strokeStyle = gy % 5 === 0 ? dark : light;
+      ctx.lineWidth = gy % 5 === 0 ? Math.max(thin, cs / 14) : thin;
       ctx.beginPath(); ctx.moveTo(ox, oy + k * cs + 0.5); ctx.lineTo(ox + cols * cs, oy + k * cs + 0.5); ctx.stroke();
     }
   }
   // 每片（每個字）的外框
   if (grid.blocks && grid.blocks.length > 1) {
     ctx.strokeStyle = bead ? 'rgba(23,101,106,0.55)' : '#17656A';
-    ctx.lineWidth = Math.max(2, cs / 7);
+    ctx.lineWidth = Math.max(cs < 6 ? 1 : 2, cs / 7);
     grid.blocks.forEach(function (b) {
       var bx = b.x - x0, by = b.y - y0;
       if (bx >= cols || by >= rows || bx + b.w <= 0 || by + b.h <= 0) return;

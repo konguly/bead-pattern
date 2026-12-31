@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="top"><div class="inner">
@@ -186,7 +186,7 @@
         <button type="button" data-view="bead">豆子預覽</button>
       </div>
     </div>
-    <p id="sizeInfo" class="sizeInfo"></p>
+    <div class="sizeLine"><p id="sizeInfo" class="sizeInfo"></p><button type="button" class="btn small" id="zoomBtn" hidden>🔍 放大</button></div>
     <div class="gridWrap" id="gridWrap"><canvas id="view"></canvas></div>
     <p id="emptyMsg" class="hint center" hidden></p>
     <div class="tools">
@@ -194,7 +194,7 @@
       <button type="button" class="btn small" id="editBtn">✏️ 手動修改</button>
     </div>
     <div id="editBar" hidden>
-      <p class="hint">選顏色再點格子，可以按著拖；用兩根手指捲動。改設定會重新產生，手動修改會不見。</p>
+      <p class="hint">選顏色再點格子，可以按著拖；用兩根手指移動畫面。改設定會重新產生，手動修改會不見。</p>
       <div id="brushes" class="brushes"></div>
       <div class="palTools">
         <button type="button" class="btn small" id="undoBtn">復原</button>
@@ -238,6 +238,6 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
 </script>
-<script type="module" src="js/app.js?v=3"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

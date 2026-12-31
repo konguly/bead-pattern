@@ -1,5 +1,5 @@
 // 文字 → 拚豆格子（每個字預設 16×16，可調）
-import { unifontGlyph, deviceGlyph, bolden } from './font.js?v=3';
+import { unifontGlyph, deviceGlyph, bolden } from './font.js?v=4';
 
 function blankGlyph(w, h) { return { w: w, h: h, px: new Uint8Array(w * h), blank: true }; }
 
