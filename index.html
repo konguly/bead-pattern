@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="top"><div class="inner">
@@ -26,14 +26,15 @@
   <nav class="tabs" role="tablist">
     <button type="button" data-tab="text" class="on">文字</button>
     <button type="button" data-tab="image">圖片</button>
-    <button type="button" data-tab="colors">我的豆子顏色</button>
+    <button type="button" data-tab="gallery">圖庫</button>
+    <button type="button" data-tab="colors">豆子顏色</button>
   </nav>
 </div></header>
 
 <main>
   <section id="tab-text" class="panel card">
     <label class="field">
-      <span class="lbl">輸入文字（每個字 16 × 16 顆）</span>
+      <span class="lbl">輸入文字</span>
       <textarea id="txt" rows="2" maxlength="200" placeholder="例如：拚豆、Jason、生日快樂">拚豆</textarea>
     </label>
     <div class="grid2">
@@ -41,6 +42,14 @@
         <select id="tFont">
           <option value="unifont">點陣字（筆畫清楚）</option>
           <option value="device">手機字型（較粗、較圓）</option>
+        </select>
+      </label>
+      <label class="field"><span class="lbl">每個字的大小</span>
+        <select id="tSize">
+          <option value="8">8 × 8</option><option value="10">10 × 10</option><option value="12">12 × 12</option>
+          <option value="14">14 × 14</option><option value="16">16 × 16（預設）</option><option value="20">20 × 20</option>
+          <option value="24">24 × 24</option><option value="29">29 × 29（1 片）</option><option value="32">32 × 32</option>
+          <option value="40">40 × 40</option><option value="48">48 × 48</option>
         </select>
       </label>
       <label class="field"><span class="lbl">排法</span>
@@ -66,28 +75,50 @@
         </select>
       </label>
     </div>
+    <p class="hint" id="tSizeHint" hidden>點陣字只有 16、32、48 格，這個大小會改用手機字型。</p>
     <label class="chk"><input type="checkbox" id="tBold"> 筆畫加粗</label>
-    <label class="chk"><input type="checkbox" id="tNarrow"> 英文和數字用窄字（8 × 16，比較省豆子）</label>
+    <label class="chk"><input type="checkbox" id="tNarrow"> 英文和數字用窄字（寬度一半，比較省豆子）</label>
     <p class="hint">換行可以直接按 Enter。</p>
   </section>
 
   <section id="tab-image" class="panel card" hidden>
     <div class="pick">
-      <label class="btn primary">選擇圖片<input type="file" id="iFile" accept="image/*" hidden></label>
-      <span class="hint">可以拍照或從相簿選，透明背景的 PNG 也可以。</span>
+      <button type="button" class="btn primary" id="camBtn">📷 拍照</button>
+      <label class="btn">🖼 選擇圖片<input type="file" id="iFile" accept="image/*" hidden></label>
+      <input type="file" id="iCam" accept="image/*" capture="environment" hidden>
+    </div>
+    <p class="hint">拍照或選一張圖，馬上就會排好拚豆。透明背景的 PNG 也可以。</p>
+    <div id="camWrap" hidden>
+      <div class="camBox" id="camBox"><div class="sp" id="camSp"></div><video id="camVideo" playsinline muted autoplay></video><canvas id="camGrid"></canvas></div>
+      <div class="camBtns">
+        <button type="button" class="btn" id="camFlip">🔄 換鏡頭</button>
+        <button type="button" class="btn primary" id="camShot">拍照</button>
+        <button type="button" class="btn" id="camCancel">取消</button>
+      </div>
+      <p class="hint center" id="camMsg">把要做的東西放進框裡再按「拍照」。</p>
     </div>
     <div id="cropWrap" hidden>
-      <div class="cropBox"><canvas id="crop"></canvas></div>
+      <div class="cropBox"><div class="sp" id="cropSp"></div><canvas id="crop"></canvas></div>
       <p class="hint center">用手指拖動圖片，調整要放進方格裡的位置。</p>
       <label class="range"><span>放大</span><input type="range" id="iZoom" min="50" max="400" value="100" step="1"><b id="iZoomV">100%</b></label>
     </div>
-    <div class="grid2">
-      <label class="field"><span class="lbl">大小</span>
-        <select id="iSize">
-          <option value="29">29 × 29 顆（1 片）</option>
-          <option value="58">58 × 58 顆（2 × 2 片）</option>
+    <div class="field"><span class="lbl">大小（寬 × 高，單位：顆）</span>
+      <div class="sizeRow">
+        <input type="number" id="iW" min="4" max="150" step="1" inputmode="numeric" aria-label="寬">
+        <span>×</span>
+        <input type="number" id="iH" min="4" max="150" step="1" inputmode="numeric" aria-label="高">
+        <select id="iPreset" aria-label="常用大小">
+          <option value="">常用大小</option>
+          <option value="29x29">29 × 29（1 片）</option>
+          <option value="58x58">58 × 58（2 × 2 片）</option>
+          <option value="58x29">58 × 29（2 片橫放）</option>
+          <option value="29x58">29 × 58（2 片直放）</option>
+          <option value="16x16">16 × 16</option>
+          <option value="44x44">44 × 44</option>
         </select>
-      </label>
+      </div>
+    </div>
+    <div class="grid2">
       <label class="field"><span class="lbl">最多用幾種顏色</span><select id="iMax"></select></label>
       <label class="field"><span class="lbl">空的地方</span><select id="iFill"></select></label>
       <label class="field"><span class="lbl">圖片類型</span>
@@ -108,6 +139,22 @@
       <label class="chk"><input type="checkbox" id="iDither"> 混色（用顏色交錯做出漸層，照片比較自然）</label>
       <button type="button" class="btn small" id="iResetAdj">恢復預設</button>
     </details>
+  </section>
+
+  <section id="tab-gallery" class="panel card" hidden>
+    <div class="chips" id="gCats"></div>
+    <div class="gallery" id="gList"></div>
+    <div class="grid2">
+      <label class="field"><span class="lbl">放大</span>
+        <select id="gScale">
+          <option value="1">1 倍（16 × 16）</option>
+          <option value="2">2 倍（32 × 32）</option>
+          <option value="3">3 倍（48 × 48）</option>
+        </select>
+      </label>
+      <label class="field"><span class="lbl">空的地方</span><select id="gFill"></select></label>
+    </div>
+    <p class="hint">圖庫的圖案都是原創設計。點一個圖案就會排好拚豆，也可以再用「手動修改」換顏色。</p>
   </section>
 
   <section id="tab-colors" class="panel card" hidden>
@@ -190,6 +237,6 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
 </script>
-<script type="module" src="js/app.js?v=1"></script>
+<script type="module" src="js/app.js?v=2"></script>
 </body>
 </html>

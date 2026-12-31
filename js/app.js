@@ -1,9 +1,10 @@
 // 拚豆產生器 主程式
-import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, parsePaletteText, textOn } from './palette.js?v=1';
-import { ready } from './font.js?v=1';
-import { buildTextGrid } from './text.js?v=1';
-import { buildImageGrid, drawCrop, cropRect } from './image.js?v=1';
-import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=1';
+import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=2';
+import { ready } from './font.js?v=2';
+import { buildTextGrid, unifontOk } from './text.js?v=2';
+import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=2';
+import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=2';
+import { GALLERY } from './gallery.js?v=2';
 
 function $(id) { return document.getElementById(id); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -12,12 +13,14 @@ function load(k, d) { try { var s = localStorage.getItem(k); if (s) return Objec
 var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+function clampSize(v, d) { v = Math.round(+v); return isFinite(v) && v >= 4 ? Math.min(150, v) : d; }
 var S = {
   tab: 'text', mode: 'text', view: 'flat', codes: true,
   pal: loadPalette(), labs: null, enabled: [],
-  text: load('bead.text', { txt: '拚豆', font: 'unifont', dir: 'h', fg: -2, bg: -2, per: 0, gap: 0, bold: false, narrow: false }),
-  io: load('bead.img', { sampling: 'edge', size: 29, max: 12, fill: -1, removeBg: false, tol: 12, bright: 0, contrast: 0, sat: 0, denoise: false, dither: false }),
-  img: null, crop: { zoom: 1, cx: 0.5, cy: 0.5 },
+  text: load('bead.text', { txt: '拚豆', size: 16, font: 'unifont', dir: 'h', fg: -2, bg: -2, per: 0, gap: 0, bold: false, narrow: false }),
+  io: load('bead.img', { sampling: 'edge', w: 29, h: 29, max: 12, fill: -1, removeBg: false, tol: 12, bright: 0, contrast: 0, sat: 0, denoise: false, dither: false }),
+  gal: load('bead.gal', { cat: 'all', item: 0, scale: 1, fill: -1 }),
+  img: null, crop: { zoom: 1, cx: 0.5, cy: 0.5 }, galMap: null,
   grid: null, editing: false, brush: -1, undo: [],
   gen: 0, blob: null, blobVer: -1, ver: 0
 };
@@ -38,6 +41,8 @@ function refreshPalette() {
   if (S.text.fg < 0 || S.text.fg >= S.pal.length) S.text.fg = findCode('06', dark);
   if (S.text.bg === -2 || S.text.bg >= S.pal.length) S.text.bg = findCode('01', light === dark ? -1 : light);
   if (S.io.fill >= S.pal.length) S.io.fill = -1;
+  if (S.gal.fill >= S.pal.length) S.gal.fill = -1;
+  S.galMap = null;
   fillSelects();
 }
 function colorOptions(sel, withNone, value) {
@@ -55,6 +60,7 @@ function fillSelects() {
   colorOptions($('tFg'), false, S.text.fg);
   colorOptions($('tBg'), true, S.text.bg);
   colorOptions($('iFill'), true, S.io.fill);
+  colorOptions($('gFill'), true, S.gal.fill);
   var m = $('iMax'), n = Math.max(2, S.enabled.length), html = '';
   for (var k = 2; k <= n; k++) html += '<option value="' + k + '">' + k + ' 色</option>';
   m.innerHTML = html;
@@ -71,7 +77,7 @@ function genText() {
   ready(txt).then(function () {
     if (token !== S.gen) return;
     var g = buildTextGrid(txt, {
-      font: t.font, bold: t.bold, narrowLatin: t.narrow, perLine: +t.per, gap: +t.gap,
+      size: +t.size, font: t.font, bold: t.bold, narrowLatin: t.narrow, perLine: +t.per, gap: +t.gap,
       vertical: t.dir === 'v', fg: +t.fg, bg: +t.bg, colorToIdx: colorToIdx
     });
     setGrid(g, '請先輸入文字');
@@ -81,18 +87,84 @@ function genImage() {
   store('bead.img', S.io);
   if (!S.img) { setGrid(null, '請先選一張圖片'); return; }
   var o = S.io;
-  var g = buildImageGrid(S.img, S.crop, +o.size, {
+  var g = buildImageGrid(S.img, S.crop, +o.w, +o.h, {
     sampling: o.sampling, maxColors: +o.max, dither: o.dither, removeBg: o.removeBg, bgTol: +o.tol,
     bright: +o.bright, contrast: +o.contrast, sat: +o.sat, denoise: o.denoise, fill: +o.fill
   }, { labs: S.labs, enabled: S.enabled });
   setGrid(g);
 }
+/* ---------- 圖庫 ---------- */
+function galleryMap() {
+  if (S.galMap) return S.galMap;
+  var m = {};
+  Object.keys(GALLERY.colors).forEach(function (ch) { m[ch] = colorToIdx(hexToRgb(GALLERY.colors[ch])); });
+  return (S.galMap = m);
+}
+function genGallery() {
+  store('bead.gal', S.gal);
+  var it = GALLERY.items[S.gal.item] || GALLERY.items[0];
+  var k = Math.max(1, Math.min(4, +S.gal.scale)), map = galleryMap();
+  var h0 = it.rows.length, w0 = it.rows[0].length, W = w0 * k, H = h0 * k;
+  var cells = new Int16Array(W * H);
+  for (var r = 0; r < H; r++) for (var c = 0; c < W; c++) {
+    var ch = it.rows[(r / k) | 0].charAt((c / k) | 0);
+    cells[r * W + c] = ch === '.' ? +S.gal.fill : map[ch];
+  }
+  setGrid({ w: W, h: H, cells: cells, blocks: boardBlocks(W, H), kind: 'gallery', name: it.name });
+}
+var CATS = [['all', '全部'], ['monster', '萌萌小怪獸'], ['block', '方塊小人'], ['animal', '動物'], ['food', '食物'], ['fest', '節慶']];
+var thumbs = null;
+function thumb(it) {
+  var c = document.createElement('canvas'), h = it.rows.length, w = it.rows[0].length;
+  c.width = w; c.height = h;
+  var ctx = c.getContext('2d');
+  it.rows.forEach(function (row, y) {
+    for (var x = 0; x < w; x++) {
+      var ch = row.charAt(x);
+      if (ch === '.') continue;
+      ctx.fillStyle = GALLERY.colors[ch]; ctx.fillRect(x, y, 1, 1);
+    }
+  });
+  return c.toDataURL();
+}
+function drawGallery() {
+  if (!thumbs) thumbs = GALLERY.items.map(thumb);
+  $('gCats').innerHTML = CATS.map(function (c) {
+    return '<button type="button" data-cat="' + c[0] + '"' + (S.gal.cat === c[0] ? ' class="on"' : '') + '>' + c[1] + '</button>';
+  }).join('');
+  var html = '';
+  GALLERY.items.forEach(function (it, i) {
+    if (S.gal.cat !== 'all' && it.cat !== S.gal.cat) return;
+    html += '<button type="button" class="gItem' + (i === S.gal.item ? ' on' : '') + '" data-i="' + i + '"><img src="' + thumbs[i] + '" alt=""><span>' + esc(it.name) + '</span></button>';
+  });
+  $('gList').innerHTML = html;
+}
+function bindGallery() {
+  $('gScale').value = String(S.gal.scale);
+  $('gCats').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    S.gal.cat = b.getAttribute('data-cat');
+    store('bead.gal', S.gal);
+    drawGallery();
+  });
+  $('gList').addEventListener('click', function (e) {
+    var b = e.target.closest('.gItem');
+    if (!b) return;
+    S.gal.item = +b.getAttribute('data-i');
+    drawGallery();
+    regen();
+  });
+  $('gScale').addEventListener('change', function () { S.gal.scale = +this.value; regen(); });
+  $('gFill').addEventListener('change', function () { S.gal.fill = +this.value; regen(); });
+}
+
 var raf = 0;
 function regen() {
   if (raf) return;
   raf = requestAnimationFrame(function () {
     raf = 0;
-    if (S.mode === 'text') genText(); else genImage();
+    if (S.mode === 'text') genText(); else if (S.mode === 'gallery') genGallery(); else genImage();
   });
 }
 
@@ -158,13 +230,14 @@ function title() {
     if (Array.from(t).length > 16) t = Array.from(t).slice(0, 16).join('') + '…';
     return '拚豆排列圖：' + t;
   }
-  return '拚豆排列圖（圖片 ' + S.io.size + '×' + S.io.size + '）';
+  if (S.mode === 'gallery' && S.grid && S.grid.name) return '拚豆排列圖：' + S.grid.name;
+  return '拚豆排列圖（圖片 ' + S.io.w + '×' + S.io.h + '）';
 }
 function fileName() {
   var g = S.grid, d = new Date();
   function two(n) { return (n < 10 ? '0' : '') + n; }
   var stamp = d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + '-' + two(d.getHours()) + two(d.getMinutes());
-  return 'pindou_' + (S.mode === 'text' ? 'text' : 'image') + '_' + g.w + 'x' + g.h + '_' + stamp + '.png';
+  return 'pindou_' + S.mode + '_' + g.w + 'x' + g.h + '_' + stamp + '.png';
 }
 var blobTimer = 0;
 function scheduleBlob() {
@@ -291,11 +364,14 @@ function setTab(tab) {
   });
   $('tab-text').hidden = tab !== 'text';
   $('tab-image').hidden = tab !== 'image';
+  $('tab-gallery').hidden = tab !== 'gallery';
   $('tab-colors').hidden = tab !== 'colors';
+  if (tab !== 'image') stopCamera();
   $('result').hidden = tab === 'colors';
   if (tab === 'colors') { drawPalette(); return; }
   if (S.mode !== tab) { S.mode = tab; setEditing(false); }
   if (tab === 'image') drawCropView();
+  if (tab === 'gallery') drawGallery();
   regen();
 }
 document.querySelector('.tabs').addEventListener('click', function (e) {
@@ -314,9 +390,11 @@ $('dlBtn').addEventListener('click', download);
 $('printBtn').addEventListener('click', doPrint);
 
 /* ---------- 文字分頁 ---------- */
+function sizeHint() { $('tSizeHint').hidden = !(S.text.font === 'unifont' && !unifontOk(+S.text.size)); }
 function bindText() {
   var t = S.text;
   $('txt').value = t.txt;
+  $('tSize').value = String(t.size); sizeHint();
   $('tFont').value = t.font; $('tDir').value = t.dir; $('tPer').value = String(t.per); $('tGap').value = String(t.gap);
   $('tBold').checked = !!t.bold; $('tNarrow').checked = !!t.narrow;
   var timer = 0;
@@ -325,9 +403,10 @@ function bindText() {
     clearTimeout(timer);
     timer = setTimeout(regen, 250);
   });
-  [['tFont', 'font'], ['tDir', 'dir'], ['tPer', 'per'], ['tGap', 'gap'], ['tFg', 'fg'], ['tBg', 'bg']].forEach(function (p) {
+  [['tSize', 'size'], ['tFont', 'font'], ['tDir', 'dir'], ['tPer', 'per'], ['tGap', 'gap'], ['tFg', 'fg'], ['tBg', 'bg']].forEach(function (p) {
     $(p[0]).addEventListener('change', function () {
       t[p[1]] = (p[1] === 'font' || p[1] === 'dir') ? this.value : +this.value;
+      sizeHint();
       regen();
     });
   });
@@ -337,29 +416,34 @@ function bindText() {
 
 /* ---------- 圖片分頁 ---------- */
 var cropCv = $('crop');
+function aspect() { return S.io.w / S.io.h; }
+function setRatio(sp) { sp.style.paddingTop = (S.io.h / S.io.w * 100).toFixed(3) + '%'; }
 function drawCropView() {
+  setRatio($('cropSp'));
+  if (S.cam) drawCamGrid();
   if (!S.img) return;
-  var box = cropCv.parentNode;
-  var size = box.clientWidth || 300;
-  var dpr = Math.min(3, window.devicePixelRatio || 1), px = Math.round(size * dpr);
-  if (cropCv.width !== px) { cropCv.width = px; cropCv.height = px; }
+  var rect = cropCv.getBoundingClientRect();
+  var cw = rect.width || 300, ch = rect.height || cw / aspect();
+  var dpr = Math.min(3, window.devicePixelRatio || 1), pw = Math.round(cw * dpr), ph = Math.round(ch * dpr);
+  if (cropCv.width !== pw || cropCv.height !== ph) { cropCv.width = pw; cropCv.height = ph; }
   var ctx = cropCv.getContext('2d');
-  drawCrop(ctx, S.img, S.crop, px);
-  var N = +S.io.size, step = px / N;
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  drawCrop(ctx, S.img, S.crop, pw, ph);
+  gridLines(ctx, pw, ph);
+}
+function gridLines(ctx, pw, ph) {
+  var W = S.io.w, H = S.io.h, sx = pw / W, sy = ph / H, k, p;
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (var k = 1; k < N; k++) {
-    var p = Math.round(k * step) + 0.5;
-    ctx.moveTo(p, 0); ctx.lineTo(p, px); ctx.moveTo(0, p); ctx.lineTo(px, p);
+  if (sx >= 4) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    for (k = 1; k < W; k++) { p = Math.round(k * sx) + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, ph); }
+    for (k = 1; k < H; k++) { p = Math.round(k * sy) + 0.5; ctx.moveTo(0, p); ctx.lineTo(pw, p); }
+    ctx.stroke();
   }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
-  for (k = 5; k < N; k += 5) {
-    p = Math.round(k * step) + 0.5;
-    ctx.moveTo(p, 0); ctx.lineTo(p, px); ctx.moveTo(0, p); ctx.lineTo(px, p);
-  }
+  for (k = 5; k < W; k += 5) { p = Math.round(k * sx) + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, ph); }
+  for (k = 5; k < H; k += 5) { p = Math.round(k * sy) + 0.5; ctx.moveTo(0, p); ctx.lineTo(pw, p); }
   ctx.stroke();
 }
 function setZoom(z) {
@@ -376,9 +460,95 @@ function cropChanged() {
   if (cropFrame) return;
   cropFrame = requestAnimationFrame(function () { cropFrame = 0; drawCropView(); genImage(); });
 }
+function useImage(img, fromCamera) {
+  S.img = img;
+  S.crop = { zoom: 1, cx: 0.5, cy: 0.5 };
+  setZoom(1);
+  $('cropWrap').hidden = false;
+  drawCropView();
+  genImage();
+  if (fromCamera) setTimeout(function () {
+    var r = $('result');
+    if (r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 60);
+}
+function loadFile(f, fromCamera) {
+  if (!f) return;
+  var url = URL.createObjectURL(f), img = new Image();
+  img.onload = function () { useImage(img, fromCamera); };
+  img.onerror = function () { alert('這個檔案打不開，請換一張圖片（JPG 或 PNG）。'); };
+  img.src = url;
+}
+function setSize(w, h) {
+  S.io.w = clampSize(w, S.io.w); S.io.h = clampSize(h, S.io.h);
+  $('iW').value = String(S.io.w); $('iH').value = String(S.io.h);
+  var v = S.io.w + 'x' + S.io.h, sel = $('iPreset');
+  sel.value = Array.prototype.some.call(sel.options, function (o) { return o.value === v; }) ? v : '';
+  if (S.cam) setRatio($('camSp'));
+  drawCropView();
+  regen();
+}
+
+/* ---------- 拍照 ---------- */
+S.cam = null; S.facing = 'environment';
+function stopCamera() {
+  if (S.cam) { S.cam.getTracks().forEach(function (t) { t.stop(); }); S.cam = null; }
+  $('camVideo').srcObject = null;
+  $('camWrap').hidden = true;
+}
+function startCamera() {
+  var md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) { $('iCam').click(); return; }
+  stopCamera();
+  $('camWrap').hidden = false;
+  $('camMsg').textContent = '正在打開相機…';
+  setRatio($('camSp'));
+  md.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false })
+    .then(function (stream) {
+      S.cam = stream;
+      var v = $('camVideo');
+      v.srcObject = stream;
+      v.classList.toggle('mirror', S.facing === 'user');
+      var p = v.play();
+      if (p && p.catch) p.catch(function () { });
+      $('camMsg').textContent = '把要做的東西放進框裡再按「拍照」。';
+      setTimeout(drawCamGrid, 300);
+    })
+    .catch(function () {
+      $('camWrap').hidden = true;
+      // 不能用網頁相機時，改用手機內建的拍照
+      $('iCam').click();
+    });
+}
+function drawCamGrid() {
+  var c = $('camGrid'), r = c.getBoundingClientRect();
+  if (!r.width) return;
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+  var ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  gridLines(ctx, c.width, c.height);
+}
+function snap() {
+  var v = $('camVideo'), vw = v.videoWidth, vh = v.videoHeight;
+  if (!S.cam || !vw) return;
+  var a = aspect(), sw = vw, sh = vh;
+  if (vw / vh > a) sw = vh * a; else sh = vw / a;
+  var c = document.createElement('canvas');
+  c.width = Math.round(sw); c.height = Math.round(sh);
+  c.getContext('2d').drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+  stopCamera();
+  var img = new Image();
+  img.onload = function () { useImage(img, true); };
+  img.src = c.toDataURL('image/jpeg', 0.92);
+}
+
 function bindImage() {
   var o = S.io;
-  $('iSize').value = String(o.size);
+  if (o.size) { o.w = o.h = o.size; }
+  delete o.size;
+  $('iW').value = String(o.w); $('iH').value = String(o.h);
+  setSize(o.w, o.h);
   $('iSampling').value = o.sampling;
   $('iRemoveBg').checked = o.removeBg; $('tolWrap').hidden = !o.removeBg;
   $('iDenoise').checked = o.denoise; $('iDither').checked = o.dither;
@@ -396,7 +566,13 @@ function bindImage() {
     $('iBrightV').textContent = $('iContrastV').textContent = $('iSatV').textContent = '0';
     regen();
   });
-  $('iSize').addEventListener('change', function () { o.size = +this.value; drawCropView(); regen(); });
+  $('iW').addEventListener('change', function () { setSize(this.value, o.h); });
+  $('iH').addEventListener('change', function () { setSize(o.w, this.value); });
+  $('iPreset').addEventListener('change', function () {
+    if (!this.value) return;
+    var p = this.value.split('x');
+    setSize(+p[0], +p[1]);
+  });
   $('iSampling').addEventListener('change', function () { o.sampling = this.value; regen(); });
   $('iMax').addEventListener('change', function () { o.max = +this.value; regen(); });
   $('iFill').addEventListener('change', function () { o.fill = +this.value; regen(); });
@@ -405,28 +581,21 @@ function bindImage() {
   $('iDither').addEventListener('change', function () { o.dither = this.checked; regen(); });
   $('iZoom').addEventListener('input', function () { setZoom(this.value / 100); cropChanged(); });
 
-  $('iFile').addEventListener('change', function () {
-    var f = this.files && this.files[0];
-    if (!f) return;
-    var url = URL.createObjectURL(f), img = new Image();
-    img.onload = function () {
-      S.img = img;
-      S.crop = { zoom: 1, cx: 0.5, cy: 0.5 };
-      setZoom(1);
-      $('cropWrap').hidden = false;
-      drawCropView();
-      genImage();
-    };
-    img.onerror = function () { alert('這個檔案打不開，請換一張圖片（JPG 或 PNG）。'); };
-    img.src = url;
-    this.value = '';
+  $('iFile').addEventListener('change', function () { loadFile(this.files && this.files[0], false); this.value = ''; });
+  $('iCam').addEventListener('change', function () { loadFile(this.files && this.files[0], true); this.value = ''; });
+  $('camBtn').addEventListener('click', startCamera);
+  $('camShot').addEventListener('click', snap);
+  $('camCancel').addEventListener('click', stopCamera);
+  $('camFlip').addEventListener('click', function () {
+    S.facing = S.facing === 'environment' ? 'user' : 'environment';
+    startCamera();
   });
 
   // 拖動、雙指縮放、滑鼠滾輪
   var pts = {}, start = null;
   function snapshot() {
     var ids = Object.keys(pts);
-    var r = S.img ? cropRect(S.img, S.crop) : null;
+    var r = S.img ? cropRect(S.img, S.crop, aspect()) : null;
     start = { crop: Object.assign({}, S.crop), pts: JSON.parse(JSON.stringify(pts)), n: ids.length, r: r };
     if (ids.length >= 2) {
       var a = pts[ids[0]], b = pts[ids[1]];
@@ -445,19 +614,19 @@ function bindImage() {
     if (!pts[e.pointerId] || !start) return;
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     var size = cropCv.getBoundingClientRect().width || 300;
-    var ids = Object.keys(pts), r = start.r;
+    var ids = Object.keys(pts), r = start.r, k = r.w / size;
     if (ids.length >= 2 && start.n >= 2) {
       var a = pts[ids[0]], b = pts[ids[1]];
       var d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       setZoom(start.crop.zoom * d / start.dist);
       var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      S.crop.cx = start.crop.cx - (mid.x - start.mid.x) * r.s / size / r.iw;
-      S.crop.cy = start.crop.cy - (mid.y - start.mid.y) * r.s / size / r.ih;
+      S.crop.cx = start.crop.cx - (mid.x - start.mid.x) * k / r.iw;
+      S.crop.cy = start.crop.cy - (mid.y - start.mid.y) * k / r.ih;
     } else if (start.n === 1) {
       var p0 = start.pts[e.pointerId];
       if (!p0) return;
-      S.crop.cx = start.crop.cx - (e.clientX - p0.x) * r.s / size / r.iw;
-      S.crop.cy = start.crop.cy - (e.clientY - p0.y) * r.s / size / r.ih;
+      S.crop.cx = start.crop.cx - (e.clientX - p0.x) * k / r.iw;
+      S.crop.cy = start.crop.cy - (e.clientY - p0.y) * k / r.ih;
     }
     clampCrop();
     cropChanged();
@@ -528,13 +697,13 @@ function bindPalette() {
   $('palReset').addEventListener('click', function () {
     if (!confirm('要恢復內建的 38 色嗎？你改過的顏色會不見。')) return;
     S.pal = defaultPalette();
-    S.text.fg = -2; S.text.bg = -2; S.io.fill = -1;
+    S.text.fg = -2; S.text.bg = -2; S.io.fill = -1; S.gal.fill = -1;
     paletteChanged(true);
   });
   function importText(replace) {
     var arr = parsePaletteText($('palText').value);
     if (!arr.length) { alert('沒有讀到顏色。每行要有一個色碼，例如 #FFFFFF。'); return; }
-    if (replace) { S.pal = arr; S.text.fg = -2; S.text.bg = -2; S.io.fill = -1; }
+    if (replace) { S.pal = arr; S.text.fg = -2; S.text.bg = -2; S.io.fill = -1; S.gal.fill = -1; }
     else S.pal = S.pal.concat(arr);
     paletteChanged(true);
     alert('已加入 ' + arr.length + ' 個顏色。');
@@ -547,6 +716,7 @@ function fixAfterDelete(i) {
   S.text.fg = f(S.text.fg);
   var b = f(S.text.bg); S.text.bg = b === -2 ? -1 : b;
   var fl = f(S.io.fill); S.io.fill = fl === -2 ? -1 : fl;
+  var gf = f(S.gal.fill); S.gal.fill = gf === -2 ? -1 : gf;
   if (S.brush === i) S.brush = -1; else if (S.brush > i) S.brush--;
   if (S.grid) {
     for (var k = 0; k < S.grid.cells.length; k++) {
@@ -560,6 +730,7 @@ function fixAfterDelete(i) {
 refreshPalette();
 bindText();
 bindImage();
+bindGallery();
 bindPalette();
 var rt = 0;
 window.addEventListener('resize', function () {

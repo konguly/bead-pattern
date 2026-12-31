@@ -1,20 +1,21 @@
-// 圖片 → 拚豆格子（預設 29×29）
-import { rgbToLab, deltaE, nearest, srgbToLinear, linearToSrgb } from './palette.js?v=1';
+// 圖片 → 拚豆格子（預設 29×29，寬高可調）
+import { rgbToLab, deltaE, nearest, srgbToLinear, linearToSrgb } from './palette.js?v=2';
 
-var SS = 12; // 每格取樣 12×12 點
 var work = null;
 
-// crop: {zoom, cx, cy}，zoom=1 表示短邊剛好放滿正方形
-export function cropRect(img, crop) {
+// crop: {zoom, cx, cy}，zoom=1 表示圖片剛好蓋滿裁切框；aspect = 寬 / 高
+export function cropRect(img, crop, aspect) {
   var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  var s = Math.min(iw, ih) / crop.zoom;
-  return { x: crop.cx * iw - s / 2, y: crop.cy * ih - s / 2, s: s, iw: iw, ih: ih };
+  var w, h;
+  if (iw / ih > aspect) { h = ih; w = ih * aspect; } else { w = iw; h = iw / aspect; }
+  w /= crop.zoom; h /= crop.zoom;
+  return { x: crop.cx * iw - w / 2, y: crop.cy * ih - h / 2, w: w, h: h, iw: iw, ih: ih };
 }
 
-export function drawCrop(ctx, img, crop, size) {
-  var r = cropRect(img, crop), k = size / r.s;
+export function drawCrop(ctx, img, crop, outW, outH) {
+  var r = cropRect(img, crop, outW / outH), k = outW / r.w;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, outW, outH);
   ctx.imageSmoothingEnabled = true;
   if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
   ctx.setTransform(k, 0, 0, k, -r.x * k, -r.y * k);
@@ -29,16 +30,16 @@ function lut() {
 }
 
 // 取出每格的顏色與不透明度。mode 'edge'：格子裡有兩種顏色時取佔比較多的那種（邊緣比較清楚）；'mean'：取平均
-function sample(img, crop, N, mode) {
-  var W = N * SS, L = lut();
+function sample(img, crop, GW, GH, mode) {
+  var SS = Math.max(4, Math.min(12, Math.floor(1400 / Math.max(GW, GH)))), W = GW * SS, H = GH * SS, L = lut();
   if (!work) work = document.createElement('canvas');
-  work.width = W; work.height = W;
+  work.width = W; work.height = H;
   var ctx = work.getContext('2d', { willReadFrequently: true });
-  drawCrop(ctx, img, crop, W);
-  var d = ctx.getImageData(0, 0, W, W).data;
+  drawCrop(ctx, img, crop, W, H);
+  var d = ctx.getImageData(0, 0, W, H).data;
   var out = [], n = SS * SS;
   var R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), A = new Float32Array(n);
-  for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) {
+  for (var r = 0; r < GH; r++) for (var c = 0; c < GW; c++) {
     var a = 0, mr = 0, mg = 0, mb = 0, k = 0;
     for (var y = 0; y < SS; y++) {
       var o = ((r * SS + y) * W + c * SS) * 4;
@@ -96,31 +97,30 @@ function adjust(rgb, o) {
 }
 
 // 從四邊往內，把跟背景很像的格子拿掉
-function removeBackground(labs, empty, N, tol) {
-  var border = [];
-  for (var i = 0; i < N; i++) {
-    border.push(i, (N - 1) * N + i, i * N, i * N + N - 1);
-  }
+function removeBackground(labs, empty, W, H, tol) {
+  var border = [], i;
+  for (i = 0; i < W; i++) border.push(i, (H - 1) * W + i);
+  for (i = 0; i < H; i++) border.push(i * W, i * W + W - 1);
   border = border.filter(function (i) { return !empty[i]; });
   if (!border.length) return;
   // 找四邊最常見的顏色當背景
   var best = null, bestCount = -1;
-  border.forEach(function (i) {
-    var cnt = 0;
-    border.forEach(function (j) { if (deltaE(labs[i], labs[j]) < tol) cnt++; });
-    if (cnt > bestCount) { bestCount = cnt; best = labs[i]; }
-  });
-  var seen = new Uint8Array(N * N), stack = [];
-  border.forEach(function (i) { if (deltaE(labs[i], best) < tol) { stack.push(i); seen[i] = 1; } });
+  var step = Math.max(1, Math.floor(border.length / 160));
+  for (var bi = 0; bi < border.length; bi += step) {
+    var a = border[bi], cnt = 0;
+    for (var bj = 0; bj < border.length; bj += step) if (deltaE(labs[a], labs[border[bj]]) < tol) cnt++;
+    if (cnt > bestCount) { bestCount = cnt; best = labs[a]; }
+  }
+  var seen = new Uint8Array(W * H), stack = [];
+  border.forEach(function (i) { if (!seen[i] && deltaE(labs[i], best) < tol) { stack.push(i); seen[i] = 1; } });
   while (stack.length) {
-    var i = stack.pop();
+    i = stack.pop();
     empty[i] = 1;
-    var r = (i / N) | 0, c = i % N;
-    var nb = [];
-    if (r > 0) nb.push(i - N);
-    if (r < N - 1) nb.push(i + N);
+    var r = (i / W) | 0, c = i % W, nb = [];
+    if (r > 0) nb.push(i - W);
+    if (r < H - 1) nb.push(i + W);
     if (c > 0) nb.push(i - 1);
-    if (c < N - 1) nb.push(i + 1);
+    if (c < W - 1) nb.push(i + 1);
     nb.forEach(function (j) {
       if (!seen[j] && !empty[j] && deltaE(labs[j], best) < tol) { seen[j] = 1; stack.push(j); }
     });
@@ -129,15 +129,15 @@ function removeBackground(labs, empty, N, tol) {
 
 // o: sampling('edge'|'mean'), maxColors, dither, removeBg, bgTol, bright, contrast, sat, denoise, fill(-1 = 不放豆)
 // pal: {labs, enabled:[idx...]}
-export function buildImageGrid(img, crop, N, o, pal) {
-  var s = sample(img, crop, N, o.sampling), n = N * N;
+export function buildImageGrid(img, crop, W, H, o, pal) {
+  var s = sample(img, crop, W, H, o.sampling), n = W * H;
   var labs = new Array(n), empty = new Uint8Array(n);
   for (var i = 0; i < n; i++) {
     var rgb = adjust(s[i].rgb, o);
     labs[i] = rgbToLab(rgb[0], rgb[1], rgb[2]);
     if (s[i].a < 0.5) empty[i] = 1;
   }
-  if (o.removeBg) removeBackground(labs, empty, N, o.bgTol);
+  if (o.removeBg) removeBackground(labs, empty, W, H, o.bgTol);
 
   var enabled = pal.enabled;
   var cells = new Int16Array(n).fill(-1);
@@ -163,8 +163,8 @@ export function buildImageGrid(img, crop, N, o, pal) {
   // 3. 混色（抖色）
   if (o.dither && used.length > 1) {
     var err = labs.map(function (l) { return l.slice(); });
-    for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) {
-      i = r * N + c;
+    for (var r = 0; r < H; r++) for (var c = 0; c < W; c++) {
+      i = r * W + c;
       if (empty[i]) continue;
       var k3 = nearest(err[i], pal.labs, used);
       cells[i] = k3;
@@ -172,8 +172,8 @@ export function buildImageGrid(img, crop, N, o, pal) {
       var spread = [[0, 1, 7 / 16], [1, -1, 3 / 16], [1, 0, 5 / 16], [1, 1, 1 / 16]];
       for (var t = 0; t < 4; t++) {
         var rr = r + spread[t][0], cc = c + spread[t][1];
-        if (rr < N && cc >= 0 && cc < N && !empty[rr * N + cc]) {
-          var q = err[rr * N + cc], f = spread[t][2] * 0.75;
+        if (rr < H && cc >= 0 && cc < W && !empty[rr * W + cc]) {
+          var q = err[rr * W + cc], f = spread[t][2] * 0.75;
           q[0] += e[0] * f; q[1] += e[1] * f; q[2] += e[2] * f;
         }
       }
@@ -182,13 +182,13 @@ export function buildImageGrid(img, crop, N, o, pal) {
   // 4. 清掉孤立的單顆雜點
   if (o.denoise) {
     var copy = cells.slice();
-    for (r = 0; r < N; r++) for (c = 0; c < N; c++) {
-      i = r * N + c;
+    for (r = 0; r < H; r++) for (c = 0; c < W; c++) {
+      i = r * W + c;
       var v = copy[i], nb = [];
-      if (r > 0) nb.push(copy[i - N]);
-      if (r < N - 1) nb.push(copy[i + N]);
+      if (r > 0) nb.push(copy[i - W]);
+      if (r < H - 1) nb.push(copy[i + W]);
       if (c > 0) nb.push(copy[i - 1]);
-      if (c < N - 1) nb.push(copy[i + 1]);
+      if (c < W - 1) nb.push(copy[i + 1]);
       if (nb.indexOf(v) >= 0) continue;
       var tally = {}, top = null, topN = 0;
       nb.forEach(function (x) { tally[x] = (tally[x] || 0) + 1; if (tally[x] > topN) { topN = tally[x]; top = x; } });
@@ -197,10 +197,15 @@ export function buildImageGrid(img, crop, N, o, pal) {
   }
   if (o.fill >= 0) for (i = 0; i < n; i++) if (cells[i] < 0) cells[i] = o.fill;
 
-  var blocks = [];
-  var B = 29;
-  if (N > B && N % B === 0) {
-    for (r = 0; r < N; r += B) for (c = 0; c < N; c += B) blocks.push({ x: c, y: r, w: B, h: B });
+  return { w: W, h: H, cells: cells, blocks: boardBlocks(W, H), kind: 'image' };
+}
+
+// 超過一片 29×29 板子時，畫出每片板子的範圍
+export function boardBlocks(W, H) {
+  var B = 29, blocks = [];
+  if (W <= B && H <= B) return blocks;
+  for (var y = 0; y < H; y += B) for (var x = 0; x < W; x += B) {
+    blocks.push({ x: x, y: y, w: Math.min(B, W - x), h: Math.min(B, H - y) });
   }
-  return { w: N, h: N, cells: cells, blocks: blocks, kind: 'image' };
+  return blocks;
 }
