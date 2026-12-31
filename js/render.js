@@ -1,5 +1,5 @@
 // 畫排列圖、豆子預覽、匯出圖片、列印
-import { textOn, hexToRgb } from './palette.js?v=6';
+import { textOn, hexToRgb } from './palette.js?v=7';
 
 export var BEAD_MM = 2.6;
 

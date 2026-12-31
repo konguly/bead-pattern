@@ -1,6 +1,6 @@
 // 拚豆產生器 service worker
 // HTML / JS / CSS / JSON：先抓網路，失敗才用快取；字型資料和圖示：先用快取（網址帶版本號）
-var CACHE = 'bead-v6';
+var CACHE = 'bead-v7';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {

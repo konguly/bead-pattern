@@ -1,10 +1,10 @@
 // 拚豆產生器 主程式
-import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=6';
-import { ready } from './font.js?v=6';
-import { buildTextGrid, unifontOk } from './text.js?v=6';
-import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=6';
-import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=6';
-import { GALLERY } from './gallery.js?v=6';
+import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=7';
+import { ready } from './font.js?v=7';
+import { buildTextGrid, unifontOk } from './text.js?v=7';
+import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=7';
+import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=7';
+import { GALLERY } from './gallery.js?v=7';
 
 function $(id) { return document.getElementById(id); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -100,15 +100,26 @@ function galleryMap() {
   Object.keys(GALLERY.colors).forEach(function (ch) { m[ch] = colorToIdx(hexToRgb(GALLERY.colors[ch])); });
   return (S.galMap = m);
 }
+var HD = {}, SIZE_NAMES = { 1: '簡單', 2: '精細', 3: '超精細' };
+// 精細版是另外重新畫的（不是把豆子放大），選到時才下載
+function loadHD(k) {
+  if (HD[k]) return;
+  HD[k] = { rows: null };
+  fetch('js/gallery-x' + k + '.json?v=7').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) { HD[k].rows = d; if (S.mode === 'gallery' && +S.gal.scale === k) regen(); })
+    .catch(function () { HD[k] = null; if (S.mode === 'gallery' && +S.gal.scale === k) setGrid(null, '精細版下載失敗，請確認網路後再選一次大小。'); });
+}
 function genGallery() {
   store('bead.gal', S.gal);
-  var it = GALLERY.items[S.gal.item] || GALLERY.items[0];
-  var k = Math.max(1, Math.min(4, +S.gal.scale)), map = galleryMap();
-  var h0 = it.rows.length, w0 = it.rows[0].length, W = w0 * k, H = h0 * k;
-  Array.prototype.forEach.call($('gScale').options, function (o) { o.textContent = o.value + ' 倍（' + w0 * o.value + ' × ' + h0 * o.value + '）'; });
-  var cells = new Int16Array(W * H);
+  var i = GALLERY.items[S.gal.item] ? S.gal.item : 0, it = GALLERY.items[i], n = it.rows.length;
+  var k = Math.max(1, Math.min(3, +S.gal.scale)), map = galleryMap();
+  Array.prototype.forEach.call($('gScale').options, function (o) { o.textContent = SIZE_NAMES[o.value] + '（' + n * o.value + ' × ' + n * o.value + '）'; });
+  if (k > 1) loadHD(k);
+  var rows = k === 1 ? it.rows : (HD[k] && HD[k].rows && HD[k].rows[i]);
+  if (!rows) { setGrid(null, '正在載入精細版…'); return; }
+  var H = rows.length, W = rows[0].length, cells = new Int16Array(W * H);
   for (var r = 0; r < H; r++) for (var c = 0; c < W; c++) {
-    var ch = it.rows[(r / k) | 0].charAt((c / k) | 0);
+    var ch = rows[r].charAt(c);
     cells[r * W + c] = ch === '.' ? +S.gal.fill : map[ch];
   }
   setGrid({ w: W, h: H, cells: cells, blocks: boardBlocks(W, H), kind: 'gallery', name: it.name });

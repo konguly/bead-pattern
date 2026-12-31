@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="top"><div class="inner">
@@ -146,16 +146,16 @@
     <div class="chips" id="gCats"></div>
     <div class="gallery" id="gList"></div>
     <div class="grid2">
-      <label class="field"><span class="lbl">放大</span>
+      <label class="field"><span class="lbl">大小和精細度</span>
         <select id="gScale">
-          <option value="1">1 倍（16 × 16）</option>
-          <option value="2">2 倍（32 × 32）</option>
-          <option value="3">3 倍（48 × 48）</option>
+          <option value="1">簡單（18 × 18）</option>
+          <option value="2">精細（36 × 36）</option>
+          <option value="3">超精細（54 × 54）</option>
         </select>
       </label>
       <label class="field"><span class="lbl">空的地方</span><select id="gFill"></select></label>
     </div>
-    <p class="hint">圖庫的圖案都是原創設計。點一個圖案就會排好拚豆，也可以再用「手動修改」換顏色。</p>
+    <p class="hint">圖庫的圖案都是原創設計。豆子越多，畫得越細。點一個圖案就會排好拚豆，也可以再用「手動修改」換顏色。</p>
   </section>
 
   <section id="tab-colors" class="panel card" hidden>
@@ -238,6 +238,6 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
 </script>
-<script type="module" src="js/app.js?v=6"></script>
+<script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>
