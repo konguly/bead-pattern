@@ -141,3 +141,9 @@ footer { text-align: center; font-size: 12px; color: var(--muted); }
 .gItem { border: 2px solid transparent; background: #FAF7F1; border-radius: 12px; padding: 8px 4px 6px; cursor: pointer; font: inherit; font-size: 13px; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .gItem img { width: 56px; height: 56px; image-rendering: pixelated; image-rendering: crisp-edges; }
 .gItem.on { border-color: var(--orange); background: #fff; }
+
+.cropDone { display: block; width: 100%; max-width: 340px; margin: 10px auto 16px; }
+/* 手動修改的工具列固定在畫面下方，圖再高也按得到「完成」 */
+#editBar { position: -webkit-sticky; position: sticky; bottom: 0; z-index: 10; background: var(--card);
+  margin: 8px -14px 0; padding: 4px 14px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); box-shadow: 0 -3px 8px rgba(0,0,0,.08); }
+#editBar .brushes { max-height: 84px; overflow-y: auto; -webkit-overflow-scrolling: touch; }

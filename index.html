@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top"><div class="inner">
@@ -101,6 +101,7 @@
       <div class="cropBox"><div class="sp" id="cropSp"></div><canvas id="crop"></canvas></div>
       <p class="hint center">用手指拖動圖片，調整要放進方格裡的位置。</p>
       <label class="range"><span>放大</span><input type="range" id="iZoom" min="50" max="400" value="100" step="1"><b id="iZoomV">100%</b></label>
+      <button type="button" class="btn primary cropDone" id="cropDone">✓ 位置好了，看排列圖</button>
     </div>
     <div class="field"><span class="lbl">大小（寬 × 高，單位：顆）</span>
       <div class="sizeRow">
@@ -193,7 +194,7 @@
       <button type="button" class="btn small" id="editBtn">✏️ 手動修改</button>
     </div>
     <div id="editBar" hidden>
-      <p class="hint">選一個顏色，再點格子（可以按著拖）。改設定會重新產生，手動修改會不見。</p>
+      <p class="hint">選顏色再點格子，可以按著拖；用兩根手指捲動。改設定會重新產生，手動修改會不見。</p>
       <div id="brushes" class="brushes"></div>
       <div class="palTools">
         <button type="button" class="btn small" id="undoBtn">復原</button>
@@ -237,6 +238,6 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
 })();
 </script>
-<script type="module" src="js/app.js?v=2"></script>
+<script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

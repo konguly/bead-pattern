@@ -1,10 +1,10 @@
 // 拚豆產生器 主程式
-import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=2';
-import { ready } from './font.js?v=2';
-import { buildTextGrid, unifontOk } from './text.js?v=2';
-import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=2';
-import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=2';
-import { GALLERY } from './gallery.js?v=2';
+import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=3';
+import { ready } from './font.js?v=3';
+import { buildTextGrid, unifontOk } from './text.js?v=3';
+import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=3';
+import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=3';
+import { GALLERY } from './gallery.js?v=3';
 
 function $(id) { return document.getElementById(id); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -308,7 +308,11 @@ function setEditing(on) {
     drawBrushes();
   }
 }
-var painting = false;
+var painting = false, fingers = {}, panY = null;
+function midY() {
+  var ids = Object.keys(fingers);
+  return ids.reduce(function (a, k) { return a + fingers[k]; }, 0) / ids.length;
+}
 function cellAt(e) {
   if (!layout || !S.grid) return -1;
   var rect = view.getBoundingClientRect();
@@ -327,14 +331,30 @@ function paint(e) {
 view.addEventListener('pointerdown', function (e) {
   if (!S.editing || !S.grid) return;
   e.preventDefault();
+  fingers[e.pointerId] = e.clientY;
+  if (Object.keys(fingers).length > 1) {
+    // 第二根手指放下：改成捲動頁面，並取消第一根手指剛畫的
+    if (painting) { painting = false; S.grid.cells = S.undo.pop(); S.ver++; drawView(); drawLegend(); scheduleBlob(); }
+    panY = midY();
+    return;
+  }
   S.undo.push(S.grid.cells.slice());
   if (S.undo.length > 40) S.undo.shift();
   painting = true;
   try { view.setPointerCapture(e.pointerId); } catch (err) { }
   paint(e);
 });
-view.addEventListener('pointermove', function (e) { if (painting) paint(e); });
-function endPaint() {
+view.addEventListener('pointermove', function (e) {
+  if (painting) { paint(e); return; }
+  if (panY === null || !(e.pointerId in fingers)) return;
+  fingers[e.pointerId] = e.clientY;
+  var y = midY();
+  window.scrollBy(0, panY - y);
+  panY = y;
+});
+function endPaint(e) {
+  delete fingers[e.pointerId];
+  panY = Object.keys(fingers).length ? midY() : null;
   if (!painting) return;
   painting = false;
   drawLegend(); drawBrushes(); scheduleBlob();
@@ -417,9 +437,20 @@ function bindText() {
 /* ---------- 圖片分頁 ---------- */
 var cropCv = $('crop');
 function aspect() { return S.io.w / S.io.h; }
-function setRatio(sp) { sp.style.paddingTop = (S.io.h / S.io.w * 100).toFixed(3) + '%'; }
+// 直式的框不能比畫面高：框會吃掉手指滑動，太高就捲不到下面的按鈕。
+// 高度只在寬度改變（轉向）時重新量，避免網址列收合時框忽大忽小。
+var vpW = 0, vpH = 0;
+function setRatio(sp, cap) {
+  if (window.innerWidth !== vpW) { vpW = window.innerWidth; vpH = window.innerHeight; }
+  sp.style.paddingTop = (S.io.h / S.io.w * 100).toFixed(3) + '%';
+  sp.parentNode.style.maxWidth = Math.max(40, Math.min(cap, Math.floor(vpH * 0.5 * aspect()))) + 'px';
+}
+function scrollToResult() {
+  var top = $('result').getBoundingClientRect().top + window.pageYOffset - document.querySelector('header.top').offsetHeight - 10;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
 function drawCropView() {
-  setRatio($('cropSp'));
+  setRatio($('cropSp'), 340);
   if (S.cam) drawCamGrid();
   if (!S.img) return;
   var rect = cropCv.getBoundingClientRect();
@@ -467,10 +498,7 @@ function useImage(img, fromCamera) {
   $('cropWrap').hidden = false;
   drawCropView();
   genImage();
-  if (fromCamera) setTimeout(function () {
-    var r = $('result');
-    if (r.scrollIntoView) r.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, 60);
+  if (fromCamera) setTimeout(scrollToResult, 60);
 }
 function loadFile(f, fromCamera) {
   if (!f) return;
@@ -484,7 +512,7 @@ function setSize(w, h) {
   $('iW').value = String(S.io.w); $('iH').value = String(S.io.h);
   var v = S.io.w + 'x' + S.io.h, sel = $('iPreset');
   sel.value = Array.prototype.some.call(sel.options, function (o) { return o.value === v; }) ? v : '';
-  if (S.cam) setRatio($('camSp'));
+  if (S.cam) setRatio($('camSp'), 420);
   drawCropView();
   regen();
 }
@@ -502,7 +530,7 @@ function startCamera() {
   stopCamera();
   $('camWrap').hidden = false;
   $('camMsg').textContent = '正在打開相機…';
-  setRatio($('camSp'));
+  setRatio($('camSp'), 420);
   md.getUserMedia({ video: { facingMode: { ideal: S.facing }, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false })
     .then(function (stream) {
       S.cam = stream;
@@ -580,6 +608,8 @@ function bindImage() {
   $('iDenoise').addEventListener('change', function () { o.denoise = this.checked; regen(); });
   $('iDither').addEventListener('change', function () { o.dither = this.checked; regen(); });
   $('iZoom').addEventListener('input', function () { setZoom(this.value / 100); cropChanged(); });
+
+  $('cropDone').addEventListener('click', scrollToResult);
 
   $('iFile').addEventListener('change', function () { loadFile(this.files && this.files[0], false); this.value = ''; });
   $('iCam').addEventListener('change', function () { loadFile(this.files && this.files[0], true); this.value = ''; });
