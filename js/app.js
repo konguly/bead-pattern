@@ -1,10 +1,10 @@
 // 拚豆產生器 主程式
-import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=4';
-import { ready } from './font.js?v=4';
-import { buildTextGrid, unifontOk } from './text.js?v=4';
-import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=4';
-import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=4';
-import { GALLERY } from './gallery.js?v=4';
+import { loadPalette, savePalette, defaultPalette, paletteLabs, nearest, rgbToLab, hexToRgb, parsePaletteText } from './palette.js?v=5';
+import { ready } from './font.js?v=5';
+import { buildTextGrid, unifontOk } from './text.js?v=5';
+import { buildImageGrid, drawCrop, cropRect, boardBlocks } from './image.js?v=5';
+import { drawGrid, numberMargin, exportCanvas, buildPrint, countColors, sizeText, esc } from './render.js?v=5';
+import { GALLERY } from './gallery.js?v=5';
 
 function $(id) { return document.getElementById(id); }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -105,6 +105,7 @@ function genGallery() {
   var it = GALLERY.items[S.gal.item] || GALLERY.items[0];
   var k = Math.max(1, Math.min(4, +S.gal.scale)), map = galleryMap();
   var h0 = it.rows.length, w0 = it.rows[0].length, W = w0 * k, H = h0 * k;
+  Array.prototype.forEach.call($('gScale').options, function (o) { o.textContent = o.value + ' 倍（' + w0 * o.value + ' × ' + h0 * o.value + '）'; });
   var cells = new Int16Array(W * H);
   for (var r = 0; r < H; r++) for (var c = 0; c < W; c++) {
     var ch = it.rows[(r / k) | 0].charAt((c / k) | 0);
@@ -112,17 +113,17 @@ function genGallery() {
   }
   setGrid({ w: W, h: H, cells: cells, blocks: boardBlocks(W, H), kind: 'gallery', name: it.name });
 }
-var CATS = [['all', '全部'], ['monster', '萌萌小怪獸'], ['block', '方塊小人'], ['animal', '動物'], ['food', '食物'], ['fest', '節慶']];
+var CATS = [['all', '全部'], ['monster', '萌萌小怪獸'], ['block', '方塊小人'], ['animal', '動物'], ['food', '食物'], ['fest', '節慶'], ['nature', '自然風景']];
 var thumbs = null;
 function thumb(it) {
   var c = document.createElement('canvas'), h = it.rows.length, w = it.rows[0].length;
-  c.width = w; c.height = h;
+  c.width = w * 6; c.height = h * 6;
   var ctx = c.getContext('2d');
   it.rows.forEach(function (row, y) {
     for (var x = 0; x < w; x++) {
       var ch = row.charAt(x);
       if (ch === '.') continue;
-      ctx.fillStyle = GALLERY.colors[ch]; ctx.fillRect(x, y, 1, 1);
+      ctx.fillStyle = GALLERY.colors[ch]; ctx.fillRect(x * 6, y * 6, 6, 6);
     }
   });
   return c.toDataURL();

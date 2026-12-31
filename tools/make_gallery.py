@@ -7,7 +7,7 @@ COL = {
  'p':'#F9C9D6','P':'#F38BB1','m':'#E4407D','R':'#D7262D','r':'#8E1F2C','o':'#F9B27A','O':'#F07A25',
  's':'#F7DCC4','S':'#EDB88E','t':'#C9A27C','b':'#A3714B','B':'#6E4528','y':'#FBEA92','Y':'#F7D21B',
  'J':'#E9A81C','l':'#B9E39A','L':'#7DC243','N':'#2E9B47','n':'#1D5E33','c':'#A9D7F2','C':'#4FAEE6',
- 'U':'#2462C5','u':'#1C2F6E','v':'#CDB6E6','V':'#8A57C2','q':'#2DB5A6','x':'#9EE0C9','z':'#E3A5D9'}
+ 'U':'#2462C5','u':'#1C2F6E','v':'#CDB6E6','V':'#8A57C2','h':'#43291A','k':'#F27B6B','e':'#7E8B3A','d':'#4D2A7C','q':'#2DB5A6','x':'#9EE0C9','z':'#E3A5D9'}
 
 class G:
     def __init__(s, w=16, h=16): s.w, s.h = w, h; s.a = [['.']*w for _ in range(h)]
@@ -192,16 +192,228 @@ g = G(); g.ell(8, 8, 6.4, 6.4, 'Y'); g.outline(); g.ell(8, 8, 6.4, 6.4, 'Y', onl
 g.pts('K', 5,6, 10,6, 5,7, 10,7); g.pts('K', 4,10, 11,10, 5,11, 10,11, 6,12, 7,12, 8,12, 9,12); g.pts('o', 3,9, 12,9)
 add('fest', '笑臉', g)
 
+# ---------- 自然風景（原創，29×29＝一片板子） ----------
+N = 29
+def bands(g, *b):
+    """由上往下鋪色：(結束列, 顏色)…"""
+    y = 0
+    for end, c in b:
+        g.rect(0, y, N-1, end, c); y = end+1
+def hill(g, f, c, bottom=N-1, only=None):
+    for x in range(N):
+        for y in range(max(0, int(round(f(x)))), bottom+1):
+            if only is None or g.a[y][x] in only: g.a[y][x] = c
+def cloud(g, x, y, c='W'):
+    g.rect(x, y+1, x+6, y+1, c); g.rect(x+1, y, x+4, y, c); g.rect(x+2, y-1, x+3, y-1, c)
+def pine(g, x, y, h, c='n', hi=None, trunk='B'):
+    """x 中心、y 樹底、h 樹高"""
+    for i in range(h):
+        w = (i % 3) + i//3 + (0 if i < 3 else 0)
+        w = min(w, 1 + i//2)
+        for dx in range(-w, w+1): g.px(x+dx, y-h+i, c)
+        if hi and w: g.px(x-w, y-h+i, hi)
+    g.px(x, y, trunk)
+
+# 雪山湖景
+g = G(N, N); bands(g, (5,'C'), (17,'c'), (28,'U')); cloud(g, 1, 3); cloud(g, 21, 5)
+hill(g, lambda x: 11 + abs(x-25)*0.8, 'v', 17); hill(g, lambda x: 12 + abs(x-3)*0.7, 'v', 17)
+for y in range(3, 18):
+    w = (y-3)*0.95 + 1
+    for x in range(N):
+        if abs(x-14) <= w:
+            snow = y < 9 + [0, 2, 1, 3, 1, 0, 2][x % 7]
+            g.a[y][x] = ('W' if x < 15 else 'g') if snow else ('V' if x < 15 else 'd')
+hill(g, lambda x: 16, 'N', 17)
+for x, h in ((2,7),(6,5),(23,5),(26,8)): pine(g, x, 17, h, 'n', 'N')
+for x in range(N):
+    for y in range(18, 29):
+        d = y-18
+        if abs(x-14) < 12-d*1.15: g.a[y][x] = 'C' if d > 6 else 'c'
+        if (x*3 + y*7) % 11 == 0 and y % 2 == 0: g.a[y][x] = 'C' if g.a[y][x] == 'U' else 'W'
+add('nature', '雪山湖景', g)
+
+# 海上夕陽
+g = G(N, N); bands(g, (3,'V'), (6,'z'), (9,'P'), (12,'o'), (15,'O'), (28,'u'))
+g.ell(14.5, 14.5, 6, 6, 'Y'); g.ell(14.5, 14.5, 4, 4, 'y')
+g.rect(0, 16, 28, 28, 'U'); g.rect(0, 22, 28, 28, 'u')
+for y, w in ((16,6),(17,5),(18,6),(19,3),(20,5),(21,2),(22,4),(23,2),(24,3),(25,1),(26,2)):
+    g.rect(14-w, y, 14+w, y, 'O' if y % 2 else 'Y')
+g.rect(1, 8, 6, 8, 'W'); g.rect(3, 7, 8, 7, 'W'); g.rect(21, 5, 27, 5, 'W'); g.rect(20, 6, 25, 6, 'W')
+for x, y in ((6,12),(23,10)): g.pts('K', x-2,y-1, x-1,y-1, x,y, x+1,y-1, x+2,y-1)
+for x, y in ((2,18),(4,18),(22,17),(24,17),(26,20),(1,21),(5,24),(6,24),(23,24),(24,24),(2,27),(26,27)): g.pts('C', x,y, x+1,y)
+add('nature', '海上夕陽', g)
+
+# 椰子沙灘
+g = G(N, N); bands(g, (12,'c'), (18,'C'), (28,'y')); g.ell(5, 5, 2.8, 2.8, 'Y'); cloud(g, 9, 4)
+g.rect(0, 13, 28, 14, 'U')
+hill(g, lambda x: 19 + 1.6*math.sin(x/4.0), 'y'); 
+for x in range(N):
+    y = int(round(19 + 1.6*math.sin(x/4.0))); g.px(x, y-1, 'W'); g.px(x, y, 'w')
+for y in range(9, 25):
+    x = int(round(23 - (y-9)*0.02*(24-y) - 1.2)); g.px(x, y, 'b'); g.px(x+1, y, 'B' if y % 3 == 0 else 'b')
+cx, cy = 22, 8
+for dx, dy in ((-1,-1),(-2,-2),(-3,-2),(-4,-2),(-5,-1),(-6,0),(1,-1),(2,-2),(3,-2),(4,-2),(5,-1),(6,0),
+               (-1,0),(-2,0),(-3,1),(-4,2),(-4,3),(1,0),(2,0),(3,1),(4,2),(4,3),(0,-1),(0,-2),(-1,-3),(-2,-4),(1,-3),(2,-4),(0,0)):
+    g.px(cx+dx, cy+dy, 'N'); g.px(cx+dx, cy+dy+1, 'n') if g.inb(cx+dx, cy+dy+1) and g.a[cy+dy+1][cx+dx] != 'N' else None
+g.pts('B', 21,9, 23,9, 22,10)
+# 遮陽傘
+g.rect(7, 19, 7, 26, 'B'); g.ell(7.5, 21.5, 5.6, 6.2, 'R')
+for y in range(29):
+    for x in range(1, 14):
+        if y > 20 and g.a[y][x] == 'R': g.a[y][x] = 'B' if x == 7 else 'y'
+        elif g.a[y][x] == 'R' and x in (4, 5, 9, 10): g.a[y][x] = 'Y'
+g.pts('P', 15,25, 14,26, 15,26, 16,26, 15,27); g.pts('S', 2,24, 13,23, 18,27, 26,26, 1,27, 11,27, 20,24)
+add('nature', '椰子沙灘', g)
+
+# 彩虹草原
+g = G(N, N); bands(g, (28,'c'))
+for i, c in enumerate('ROYLCV'): g.ell(14.5, 19, 13.4-i*1.25, 14.6-i*1.25, c)
+g.ell(14.5, 19, 5.9, 7.1, 'c')
+hill(g, lambda x: 18 + 1.8*math.sin(x/5.0+2.6), 'L'); hill(g, lambda x: 22 - 1.8*math.sin(x/6.0), 'N')
+hill(g, lambda x: 18, 'L', 21, only='ROYLCVc')
+cloud(g, 0, 17); cloud(g, 22, 17); g.rect(1, 16, 5, 16, 'W'); g.rect(23, 16, 27, 16, 'W')
+for x, y, c in ((3,24,'W'),(8,26,'P'),(13,25,'Y'),(18,27,'W'),(23,26,'P'),(26,24,'Y')):
+    g.pts(c, x-1,y, x+1,y, x,y-1, x,y+1); g.px(x, y, 'O' if c != 'Y' else 'W')
+add('nature', '彩虹草原', g)
+
+# 星空月夜
+g = G(N, N); bands(g, (9,'u'), (15,'d'), (20,'V'), (28,'n'))
+g.ell(21.5, 6.5, 4.4, 4.4, 'y'); g.ell(23.4, 5.4, 3.7, 3.7, 'u')
+for x, y in ((3,3),(11,2),(16,8),(6,9),(27,13),(1,14),(12,12),(24,1)): g.px(x, y, 'W')
+for x, y in ((8,5),(19,14)): g.pts('Y', x,y, x-1,y, x+1,y, x,y-1, x,y+1); g.px(x, y, 'W')
+hill(g, lambda x: 17 + 2.2*math.sin(x/4.2+1), 'u'); hill(g, lambda x: 23 + 1.2*math.sin(x/5.0), 'n')
+for x, h in ((2,9),(6,7),(26,9),(22,6)): pine(g, x, 25, h, 'K')
+g.poly([(14.5,17.5),(19.6,26),(9.4,26)], 'O'); g.poly([(14.5,20.5),(16.8,26),(12.2,26)], 'Y'); g.px(14, 17, 'O')
+g.rect(9, 26, 19, 26, 'B')
+add('nature', '星空月夜', g)
+
+# 森林瀑布
+g = G(N, N); bands(g, (6,'c'), (28,'G'))
+hill(g, lambda x: 4 + (1 if x % 4 < 2 else 0) + (3 if 10 <= x <= 18 else 0), 'G')
+for y in range(6, 23):
+    for x in range(N):
+        if (x*5 + y*3) % 13 == 0 or (x + y*4) % 17 == 0: g.a[y][x] = 'D'
+        if (x*7 + y*5) % 19 == 0 and g.a[y][x] == 'G': g.a[y][x] = 'g'
+hill(g, lambda x: 3 + 1.2*math.sin(x*1.3) + (20 if 9 <= x <= 19 else 0), 'N', 8)
+for x in range(N):
+    if x < 9 or x > 19:
+        for y in range(3, 10):
+            if g.a[y][x] == 'N' and (x*3 + y*5) % 7 < 2: g.a[y][x] = 'L'
+        if x % 3 == 0: g.rect(x, 9, x, 10 + x % 4, 'N')
+for y in range(6, 23):
+    for x in range(10, 19): g.a[y][x] = 'C' if x in (10, 18) else ('W' if (x*2 + (y//4)*3) % 5 < 2 else 'c')
+g.rect(0, 22, 28, 28, 'q'); g.ell(14.5, 23, 7.5, 2.4, 'W'); g.ell(14.5, 23.6, 5, 1.5, 'c')
+for x, y in ((3,25),(6,27),(12,27),(20,26),(24,28),(25,24),(16,28)): g.pts('x', x,y, x+1,y, x+2,y)
+for cx, cy, r in ((1.5,22,3),(5,23.2,2),(27.5,22,3),(24,23.4,1.8)): g.ell(cx, cy, r, r*.75, 'n'); g.ell(cx-.6, cy-.6, r*.55, r*.4, 'N')
+add('nature', '森林瀑布', g)
+
+# 向日葵田
+g = G(N, N); bands(g, (14,'c'), (28,'N')); cloud(g, 3, 4); cloud(g, 18, 7)
+hill(g, lambda x: 12 + 1.5*math.sin(x/4.5), 'L', 15)
+for y in range(15, 18):
+    for x in range(N): g.a[y][x] = ('Y' if (x + y) % 3 else 'B') if y < 17 else 'N'
+def sunflower(cx, cy, r):
+    for i in range(12):
+        a = i*math.pi/6; g.ell(cx+.5+math.cos(a)*r*.72, cy+.5+math.sin(a)*r*.72, r*.34, r*.34, 'Y' if i % 2 else 'J')
+    g.ell(cx+.5, cy+.5, r*.72, r*.72, 'Y'); g.ell(cx+.5, cy+.5, r*.48, r*.48, 'B'); g.px(cx, cy, 'h')
+for x in (5, 14, 23): g.rect(x, 20, x, 28, 'n')
+for x, y in ((8,26),(11,25),(17,26),(20,25),(2,27),(26,27)): g.ell(x+.5, y+.5, 1.9, 1.2, 'L')
+sunflower(5, 20, 4.4); sunflower(23, 20, 4.4); sunflower(14, 18, 5.6)
+add('nature', '向日葵田', g)
+
+# 櫻花樹
+g = G(N, N); bands(g, (22,'c'), (28,'L')); hill(g, lambda x: 19 + 1.5*math.sin(x/5.0), 'x', 22)
+g.rect(0, 23, 28, 23, 'N')
+g.poly([(12.5,25),(13.4,13),(16.4,13),(17.5,25)], 'B'); g.poly([(14,18),(7,12),(8,11),(15,15)], 'B'); g.poly([(16,17),(22,11),(23,12),(16,19)], 'B')
+g.rect(11, 25, 18, 25, 'B'); g.rect(13, 15, 13, 24, 'b')
+for cx, cy, rx, ry in ((8,9,6.4,4.6),(20.5,9,6.6,4.6),(14.5,5.6,7.2,4.6),(14.5,10,6,3.2)): g.ell(cx, cy, rx, ry, 'P')
+for cx, cy, rx, ry in ((7,7.6,4.6,2.8),(20,7.4,4.8,2.8),(13.6,4.2,5.2,2.8)): g.ell(cx, cy, rx, ry, 'p')
+for x, y in ((5,7),(9,6),(13,3),(17,5),(21,6),(24,9),(11,9),(16,9),(6,11),(20,11)): g.px(x, y, 'W')
+for x, y in ((4,11),(10,12),(18,12),(25,11),(12,7),(17,8),(23,8),(8,10)): g.px(x, y, 'm')
+for x, y in ((3,16),(6,19),(21,17),(25,20),(9,17),(4,25),(8,27),(20,26),(24,25),(15,27),(26,28),(1,28),(11,26)): g.px(x, y, 'P')
+add('nature', '櫻花樹', g)
+
+# 秋天楓林
+g = G(N, N); bands(g, (15,'c'), (28,'J')); cloud(g, 11, 3)
+hill(g, lambda x: 10 + 2*math.sin(x/4.0+.8), 'o', 17); hill(g, lambda x: 14 + 1.2*math.sin(x/3.0), 'e', 17)
+def maple(x, base, top, r, c, hi):
+    g.rect(x, top, x+1, base, 'B')
+    for dx, dy, k in ((0,0,1),(-r*.55,r*.55,.75),(r*.55,r*.55,.75)): g.ell(x+1+dx, top+dy, r*k, r*k*.95, c)
+    for dx, dy in ((-1,-2),(1,-1),(-2,1),(2,2),(0,1)): g.px(int(x+dx), int(top+dy), hi)
+maple(13, 20, 11, 4, 'Y', 'W'); maple(4, 23, 10, 5, 'R', 'O'); maple(23, 23, 10, 5, 'O', 'Y')
+for y in range(18, 29):
+    w = 1 + (y-18)*.55; m = 14 + math.sin(y/3.0)*1.6
+    for x in range(N):
+        if abs(x-m) <= w: g.a[y][x] = 'w' if abs(x-m) <= w-1 else 't'
+for x, y, c in ((2,25,'R'),(6,27,'O'),(8,24,'R'),(4,28,'r'),(25,25,'R'),(22,27,'r'),(27,27,'O'),(20,25,'O'),(1,22,'O'),(13,24,'R'),(16,27,'O')): g.px(x, y, c)
+add('nature', '秋天楓林', g)
+
+# 沙漠仙人掌
+g = G(N, N); bands(g, (6,'o'), (12,'y'), (28,'S')); g.ell(22, 7, 3.6, 3.6, 'O')
+hill(g, lambda x: 11 + (0 if 2 <= x <= 8 else 9), 'k', 17); g.rect(1, 12, 9, 17, 'k'); g.rect(0, 15, 10, 17, 'k'); g.rect(8, 11, 9, 17, 'b'); g.rect(10, 15, 10, 17, 'b'); g.pts('b', 3,13, 5,14, 2,16, 6,16)
+hill(g, lambda x: 16 + 2*math.sin(x/5.0), 'S'); hill(g, lambda x: 21 + 1.8*math.sin(x/4.0+2), 't')
+hill(g, lambda x: 23 + 1.8*math.sin(x/4.0+2), 'J')
+def cactus(x, base, h, a1, a2):
+    g.rect(x-1, base-h, x+1, base, 'N'); g.rect(x, base-h-1, x, base-h-1, 'N'); g.rect(x+1, base-h, x+1, base, 'n')
+    g.rect(x-4, base-a1, x-2, base-a1+1, 'N'); g.rect(x-4, base-a1-4, x-3, base-a1, 'N')
+    g.rect(x+2, base-a2, x+4, base-a2+1, 'N'); g.rect(x+3, base-a2-4, x+4, base-a2, 'N'); g.rect(x+4, base-a2-4, x+4, base-a2+1, 'n')
+    for y in range(base-h+1, base, 3): g.px(x, y, 'L')
+    g.px(x, base-h-2, 'P'); g.px(x-1, base-h-1, 'P'); g.px(x+1, base-h-1, 'P')
+cactus(16, 24, 14, 6, 8)
+g.ell(24.5, 24, 2.4, 2.2, 'N'); g.pts('L', 23,23, 25,23, 24,25); g.pts('P', 24,21)
+g.ell(5, 26, 2.2, 1.4, 'b'); g.pts('t', 4,25)
+add('nature', '沙漠仙人掌', g)
+
+# 極光
+g = G(N, N); bands(g, (13,'u'), (19,'d'), (28,'c'))
+for x in range(N):
+    a = 7 + 3*math.sin(x/4.0); b = 13 + 2.4*math.sin(x/3.6+2)
+    for i, c in enumerate(('q','q','x','x','l','L')): g.px(x, int(round(a-5+i + (x % 3 == 0)*-1)), c)
+    for i, c in enumerate(('V','z','x','q')): g.px(x, int(round(b-2+i)), c)
+for x, y in ((2,1),(12,1),(20,3),(26,1),(7,11),(17,12),(27,10)): g.px(x, y, 'W')
+hill(g, lambda x: 17 + abs((x % 14)-7)*.7, 'U', 22, only='dqxVzu'); 
+for x in range(N):
+    for y in range(17, 20):
+        if g.a[y][x] == 'U' and abs((x % 14)-7) < 4-(y-17)*.4: g.a[y][x] = 'W'
+hill(g, lambda x: 22 + 1.1*math.sin(x/4.0), 'W')
+for x, h in ((3,8),(8,5),(25,8),(20,5)): pine(g, x, 25, h, 'n', 'W')
+for x, y in ((1,26),(2,26),(11,27),(12,27),(13,27),(22,27),(23,27),(16,25),(17,25)): g.px(x, y, 'c')
+add('nature', '極光雪地', g)
+
+# 海底珊瑚
+g = G(N, N); bands(g, (6,'c'), (14,'C'), (23,'U'), (28,'y'))
+for x0 in (4, 13, 22):
+    for y in range(0, 13): g.px(x0 - y//3, y, 'W' if y < 5 else 'c'); g.px(x0+1 - y//3, y, 'c')
+hill(g, lambda x: 23.5 + 1.2*math.sin(x/4.0), 'y'); 
+for x, y in ((3,27),(9,26),(14,28),(19,26),(25,27)): g.px(x, y, 'J')
+def weed(x, y0, y1, c):
+    for y in range(y0, y1+1): g.px(x + (1 if (y//2) % 2 else 0), y, c)
+weed(1, 15, 25, 'N'); weed(3, 18, 25, 'L'); weed(26, 14, 25, 'N'); weed(24, 18, 25, 'L')
+for x, y0, y1 in ((9,19,25),(7,17,21),(11,16,21),(9,15,19)): g.rect(x, y0, x, y1, 'k')
+g.rect(7, 21, 11, 21, 'k'); g.pts('k', 6,17, 12,16, 8,15, 10,15)
+g.ell(18.5, 23.4, 3.4, 3, 'V'); g.pts('z', 17,22, 19,21, 20,23, 18,24, 16,24)
+def fish(x, y, c, s, d=1):
+    g.ell(x+.5, y+.5, 3, 2, c); g.rect(x, y-1, x, y+1, s)
+    for i in range(3): g.rect(x-d*(3+i), y-i+(1 if i == 2 else 0), x-d*(3+i), y+i-(1 if i == 2 else 0), c)
+    g.px(x+d*2, y, 'K')
+fish(21, 8, 'O', 'W'); fish(6, 11, 'Y', 'u', -1); g.pts('W', 26,6, 25,4, 1,9, 2,7)
+fish(18, 17, 'P', 'W', -1)
+g.pts('R', 13,25, 12,26, 13,26, 14,26, 13,27)
+add('nature', '海底珊瑚', g)
+
 import sys
 out = sys.argv[1] if len(sys.argv) > 1 else 'js/gallery.js'
 with open(out, 'w') as f:
     f.write('// 原創可愛圖庫（tools/make_gallery.py 產生，不要手改）\n')
     f.write('export var GALLERY = ' + json.dumps({'colors': COL, 'items': D}, ensure_ascii=False, indent=0) + ';\n')
+for it in D:
+    assert len({len(r) for r in it['rows']}) == 1 and all(ch == '.' or ch in COL for r in it['rows'] for ch in r), it['name']
 if '--preview' in sys.argv:
-    S = 14; cols = 7; rows = (len(D)+cols-1)//cols
-    im = Image.new('RGB', (cols*(16*S+20)+20, rows*(16*S+40)+20), '#FFF8EE'); d = ImageDraw.Draw(im)
+    T = 232; cols = 6; rows = (len(D)+cols-1)//cols
+    im = Image.new('RGB', (cols*(T+20)+20, rows*(T+20)+20), '#FFF8EE'); d = ImageDraw.Draw(im)
     for i, it in enumerate(D):
-        ox = 20 + (i % cols)*(16*S+20); oy = 20 + (i//cols)*(16*S+40)
+        S = T//len(it['rows'])
+        ox = 20 + (i % cols)*(T+20); oy = 20 + (i//cols)*(T+20)
         for y, row in enumerate(it['rows']):
             for x, ch in enumerate(row):
                 d.rectangle((ox+x*S, oy+y*S, ox+x*S+S-1, oy+y*S+S-1), fill='#ECE8E0' if ch == '.' else COL[ch])
